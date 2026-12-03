@@ -164,12 +164,23 @@ describe('detectFrameworks', () => {
     ).toEqual(['React', 'Next.js']);
   });
 
-  it('classifies backend dependencies as Node.js', async () => {
+  it('classifies full-stack projects as both Node.js and React', async () => {
     expect(
       await frameworksFor(
         minimalPackageJson({ dependencies: { express: '^5.0.0', react: '^19.0.0' } }),
       ),
-    ).toEqual(['Node.js']);
+    ).toEqual(['Node.js', 'React']);
+  });
+
+  it('keeps React detection when a script starts Node directly', async () => {
+    expect(
+      await frameworksFor(
+        minimalPackageJson({
+          scripts: { start: 'node server.js' },
+          dependencies: { react: '^19.0.0' },
+        }),
+      ),
+    ).toEqual(['Node.js', 'React']);
   });
 
   it('classifies direct node usage in scripts as Node.js', async () => {

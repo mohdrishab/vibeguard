@@ -173,10 +173,14 @@ export function detectFrameworks(pkg: PackageJsonLite): readonly string[] {
   const usesNodeDirectly = Object.values(pkg.scripts).some((command) =>
     /(^|[\s=./"'])node(\s|$)/u.test(command),
   );
-  if (deps.has('node') || BACKEND_FRAMEWORK_DEPS.some((d) => deps.has(d)) || usesNodeDirectly) {
-    return ['Node.js'];
-  }
   const frameworks: string[] = [];
+  // A project can be both a Node.js backend and a React frontend (SSR,
+  // monorepos, full-stack apps). Report both rather than short-circuiting,
+  // otherwise the React analyzers are skipped for exactly the projects that
+  // need them most.
+  if (deps.has('node') || BACKEND_FRAMEWORK_DEPS.some((d) => deps.has(d)) || usesNodeDirectly) {
+    frameworks.push('Node.js');
+  }
   if (deps.has('react')) {
     frameworks.push('React');
   }
