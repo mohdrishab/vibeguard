@@ -8,6 +8,26 @@ Current workflow: **Inspect → Analyze → Prioritize → Report in the termina
 
 > **Status: early prototype.** `init`, `scan`, and `config` are implemented. AI diagnosis, repair, verification, and report-file generation are not implemented yet — see [Roadmap](#roadmap).
 
+## Install
+
+Requires Node.js 22.13+. Install once, then scan any JavaScript/TypeScript project:
+
+```bash
+npm install -g @closed-door/cli
+vibeguard scan .
+vibeguard scan . --json
+```
+
+The published CLI is self-contained: the internal monorepo packages are bundled into its single entry point, so no other `@closed-door/*` packages are needed. Scans are read-only and work on projects with no ESLint or TypeScript config of their own.
+
+To install from a local checkout instead of the registry:
+
+```bash
+pnpm install && pnpm build:standalone
+cd packages/cli && npm pack --pack-destination ../..
+npm i -g ./closed-door-cli-<version>.tgz
+```
+
 ## Interactive console (in your terminal)
 
 Run `vibeguard` with no arguments in a TTY, or `vibeguard repl`, to open the interactive scan console. Everything happens in the terminal — no browser, server or dashboard is involved.
@@ -86,7 +106,7 @@ packages/
 
 ## Requirements
 
-- Node.js 22+
+- Node.js 22.13+
 - pnpm 12+ (`corepack enable`)
 
 ## Development
@@ -105,6 +125,8 @@ Local CLI during development:
 ```bash
 pnpm build && node packages/cli/dist/index.js --help
 ```
+
+`pnpm build:standalone` replaces `packages/cli/dist/index.js` with a bundled, installable entry point. `npm pack` runs this automatically through `prepack`, so the published tarball never depends on sibling workspace packages.
 
 ## Contributing
 

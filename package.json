@@ -10,6 +10,7 @@
   "packageManager": "pnpm@12.16.1",
   "scripts": {
     "build": "tsc -b",
+    "build:standalone": "node scripts/build-standalone.mjs",
     "build:clean": "tsc -b --clean",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -24,6 +25,7 @@
     "@types/node": "^22.0.0",
     "@vitest/coverage-v8": "3.2.7",
     "eslint": "^10.14.0",
+    "esbuild": "^0.28.2",
     "eslint-config-prettier": "^10.0.0",
     "prettier": "^3.0.0",
     "typescript": "^5.9.0",
