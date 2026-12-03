@@ -4,6 +4,17 @@ All notable changes to VibeGuard are documented here.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) (adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)).
 
+## [0.2.3] — 2026-12-03
+
+### Fixed
+
+- Full-stack projects are detected as both Node.js and React, so React analyzers now run on SSR and monorepo apps that start Node directly.
+
+### Changed
+
+- The published CLI is self-contained: the internal core and analyzer packages are bundled into a single entry point, so `npm i -g @closed-door/cli` no longer requires sibling `@closed-door/*` packages.
+- The published tarball contains only the bundled CLI entry point.
+
 ## [0.2.2] — 2026-11-28
 
 ### Fixed
