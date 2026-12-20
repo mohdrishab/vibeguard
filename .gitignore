@@ -23,3 +23,7 @@ Thumbs.db
 # VibeGuard runtime artifacts (created by the tool itself once running)
 .vibeguard/report*
 .vibeguard/history/
+vibeguard-report.*
+vibeguard-fix-prompt.md
+.vibeguard/history.json
+.vibeguard/baseline.json

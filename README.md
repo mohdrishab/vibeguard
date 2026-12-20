@@ -28,6 +28,43 @@ cd packages/cli && npm pack --pack-destination ../..
 npm i -g ./closed-door-cli-<version>.tgz
 ```
 
+## Extra commands and flags
+
+| Command                                                       | What it does                                                                                                                                       |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vibeguard scan . --fix-prompt`                               | Writes `vibeguard-fix-prompt.md`: one detailed prompt for an AI assistant covering every finding, with rules, redacted code and verification steps |
+| `vibeguard scan . --prompts`                                  | Prints a short copy-paste prompt per finding                                                                                                       |
+| `vibeguard scan . --report html\|markdown\|json [--out file]` | Writes a report with a 0-100 health score                                                                                                          |
+| `vibeguard scan . --save-history`                             | Appends counts to `.vibeguard/history.json` and shows the score change                                                                             |
+| `vibeguard scan . --explain`                                  | AI root-cause explanation of the top 5 findings (Gemini via `GEMINI_API_KEY`, else local Ollama)                                                   |
+| `vibeguard fix .` / `fix . --apply`                           | Previews, then writes, ESLint's safe auto-fixes, verifies them and undoes them if verification fails                                               |
+| `vibeguard verify . --baseline`, then `verify .`              | Records the state before a change, then rejects the change if it broke something or hid a problem                                                  |
+| `vibeguard watch .`                                           | Re-scans on file changes                                                                                                                           |
+
+`scan` never modifies source files, but the flags above write report, prompt and history files. `fix --apply` is the only command that edits source.
+
+### Claude Code hook
+
+`vibeguard hook install .` adds two hooks to the project's `.claude/settings.json`, so verification runs without being asked. A baseline is recorded when a session starts. When the agent finishes a turn that changed files, the changes are verified; if they are rejected, the agent is told why and gets one more try before the problem is shown to you. It needs `vibeguard` on your PATH. Edits you make yourself during a session are checked too.
+
+### What verification rejects
+
+- a finding that was not there before
+- a `typecheck`, `build` or `test` script that passed before and fails now
+- added `eslint-disable` or `@ts-ignore` comments, skipped tests, or removed test files
+- changes to `tsconfig*.json`, `.vibeguardrc.json` or the `package.json` scripts
+
+`fix --apply` and `verify` run your project's own scripts, so use `--no-scripts` on code you do not trust. Findings are matched by file and rule, so swapping one problem for another of the same rule in the same file is not detected. A reusable GitHub Action is in `.github/actions/vibeguard`.
+
+### Expo demo script
+
+```bash
+vibeguard scan demo/broken-app --report html --fix-prompt --save-history
+vibeguard fix demo/broken-app            # preview the diff
+vibeguard fix demo/broken-app --apply
+vibeguard scan demo/broken-app           # fewer findings, higher score
+```
+
 ## Interactive console (in your terminal)
 
 Run `vibeguard` with no arguments in a TTY, or `vibeguard repl`, to open the interactive scan console. Everything happens in the terminal — no browser, server or dashboard is involved.
@@ -83,14 +120,16 @@ Shows the resolved configuration — the file's contents when `.vibeguardrc.json
 
 ## Current scan checks
 
-- **ESLint** — bundled recommended JavaScript and TypeScript rules; does not load the project's ESLint config.
+- **ESLint** — bundled recommended JavaScript and TypeScript rules for `.js`, `.jsx`, `.ts` and `.tsx`, plus `eslint-plugin-react-hooks` in React projects; does not load the project's ESLint config.
 - **TypeScript** — compiler diagnostics using the project `tsconfig.json` when available; never emits build files.
 - **Secrets** — pattern checks for common tokens and credentials in indexed JavaScript/TypeScript source. Matches are marked `suspected`; all matched values on each evidence line are redacted.
 - **Dependencies** — npm or pnpm audit when dependencies are present and the matching lockfile is indexed. Audit findings may require registry/network access; failed checks are reported as failed, not as zero vulnerabilities.
-- **React / Node heuristics** — regex-based checks for selected JSX and blocking-operation patterns. These findings are marked `suspected`; they are not AST or runtime performance measurements.
+- **React checks** — syntax-tree checks for missing list keys, mutation of `useState` values, raw HTML injection and inline function props. Marked `suspected`.
+- **Node heuristics** — regex-based checks for blocking operations. Marked `suspected`; not runtime measurements.
+- **Health score** — 0 to 100. Each rule counts once at its worst severity, and repeats add progressively less. Secret matches in test and fixture files are rated low.
 - **Bundle heuristics** — selected large-dependency and asset-import hints, also marked `suspected`.
 
-`scan` is read-only. VibeGuard does not yet provide fix, verify, AI diagnosis, prompt generation, or report-file commands. JSON output is available with `--json`.
+`scan` never modifies source files. AI use is limited to the optional `--explain` flag. JSON output is available with `--json`.
 
 ## Repository structure
 

@@ -69,6 +69,7 @@ describe('runScan', () => {
       userExcludes: [],
       excludedSensitiveFiles: ['.env.local'],
       findings: [],
+      healthScore: 100,
       analyzersRun: [
         {
           id: 'eslint',

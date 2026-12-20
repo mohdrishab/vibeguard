@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import chalk from 'chalk';
 import { createDefaultRegistry, deduplicateIssues, sortIssues } from '@closed-door/analyzers';
 import type { AnalyzerRegistry } from '@closed-door/analyzers';
@@ -12,6 +15,16 @@ import {
   Glyphs,
 } from '../ui/format.js';
 import { createSpinner } from '../ui/spinner.js';
+import {
+  healthScore,
+  renderHtml,
+  renderMarkdown,
+  renderMasterPrompt,
+  renderPrompts,
+} from '../report/render.js';
+import { appendHistory, readHistory } from '../history.js';
+import { explainFindings } from '../ai-explain.js';
+import type { ReportFormat } from '../report/render.js';
 
 export interface ScanArgs {
   /** Absolute project root (already resolved by the CLI wiring). */
@@ -20,6 +33,18 @@ export interface ScanArgs {
   readonly json: boolean;
   /** Optional registry injection for embedding and deterministic tests. */
   readonly registry?: AnalyzerRegistry;
+  /** Write a report file in this format. */
+  readonly report?: ReportFormat;
+  /** Report output path; defaults to vibeguard-report.<ext> inside the project. */
+  readonly out?: string;
+  /** Print one copy-paste AI fix prompt per finding. */
+  readonly prompts?: boolean;
+  /** Append this scan's counts to .vibeguard/history.json and show the change. */
+  readonly saveHistory?: boolean;
+  /** Ask Gemini (GEMINI_API_KEY) or local Ollama to explain the top findings. */
+  readonly explain?: boolean;
+  /** Write one detailed fix prompt for all findings to vibeguard-fix-prompt.md. */
+  readonly fixPrompt?: boolean;
 }
 
 /** Per-engine summary including failed and intentionally skipped checks. */
@@ -85,6 +110,87 @@ export async function runScan(io: Io, args: ScanArgs): Promise<ScanResult> {
       spinner.fail('Scan incomplete — one or more analyzers failed');
     }
 
+    if (args.report !== undefined) {
+      const generatedAt = new Date().toISOString();
+      const meta = { projectName: project.name, generatedAt, analyzersRun };
+      const extension = args.report === 'markdown' ? 'md' : args.report;
+      const body =
+        args.report === 'html'
+          ? renderHtml(findings, meta)
+          : args.report === 'markdown'
+            ? renderMarkdown(findings, meta)
+            : JSON.stringify(
+                {
+                  projectName: project.name,
+                  generatedAt,
+                  healthScore: healthScore(findings),
+                  analyzersRun,
+                  findings,
+                },
+                null,
+                2,
+              );
+      const target = args.out ?? join(args.root, `vibeguard-report.${extension}`);
+      await writeFile(target, `${body}\n`, 'utf8');
+      if (!args.json) {
+        io.log(`${Glyphs.success} Report written to ${target}`);
+      }
+    }
+
+    if (args.saveHistory === true) {
+      const previous = await readHistory(args.root);
+      const score = healthScore(findings);
+      const bySeverity: Record<string, number> = {};
+      for (const finding of findings) {
+        bySeverity[finding.severity] = (bySeverity[finding.severity] ?? 0) + 1;
+      }
+      await appendHistory(args.root, {
+        timestamp: new Date().toISOString(),
+        healthScore: score,
+        findings: findings.length,
+        bySeverity,
+      });
+      const last = previous[previous.length - 1];
+      if (!args.json && last !== undefined) {
+        io.log(`Health score ${last.healthScore} → ${score} since the last saved scan`);
+      }
+    }
+
+    if (args.fixPrompt === true) {
+      const target = join(args.root, 'vibeguard-fix-prompt.md');
+      await writeFile(
+        target,
+        renderMasterPrompt(findings, {
+          projectName: project.name,
+          languages: project.languages,
+          frameworks: project.frameworks,
+          packageManager: project.packageManager,
+          scripts: project.scripts,
+        }),
+        'utf8',
+      );
+      if (!args.json) {
+        io.log(
+          `${Glyphs.success} Fix prompt written to ${target} — paste it into Claude, ChatGPT or Copilot`,
+        );
+      }
+    }
+
+    if (args.explain === true && !args.json) {
+      const explanations = await explainFindings(findings, (message) => io.error(message));
+      for (const finding of findings) {
+        const text = explanations.get(finding.id);
+        if (text !== undefined) {
+          io.log(`\nAI explanation for "${finding.title}":\n${text}`);
+        }
+      }
+    }
+
+    if (args.prompts === true && !args.json) {
+      io.log('');
+      io.log(renderPrompts(findings));
+    }
+
     if (args.json) {
       io.log(
         JSON.stringify(
@@ -96,6 +202,7 @@ export async function runScan(io: Io, args: ScanArgs): Promise<ScanResult> {
             excludedSensitiveFiles,
             findings,
             analyzersRun,
+            healthScore: healthScore(findings),
           },
           null,
           2,
