@@ -27,7 +27,16 @@ const BASELINE_FILE = join('.vibeguard', 'baseline.json');
 const SUPPRESSION =
   /eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|\b(?:it|test|describe)\.(?:skip|only|todo)\b|\bx(?:it|describe)\s*\(/gu;
 const TEST_FILE = /(^|\/)__tests__\/|\.(test|spec)\.[cm]?[jt]sx?$/u;
-const CONFIG_FILE = /(^|\/)(tsconfig[^/]*\.json|\.vibeguardrc\.json|\.claude\/settings\.json)$/u;
+const CONFIG_FILE =
+  /(^|\/)(tsconfig[^/]*\.json|\.vibeguardrc\.json|\.claude\/settings\.json|\.gitignore)$/u;
+/** Read from disk even when an exclude or ignore rule hides them. */
+const ROOT_CONFIGS = [
+  'tsconfig.json',
+  '.vibeguardrc.json',
+  '.claude/settings.json',
+  '.gitignore',
+  '.git/info/exclude',
+];
 
 export type CheckResult = 'passed' | 'failed';
 
@@ -113,8 +122,7 @@ async function inspectProject(root: string) {
 
 async function hashFiles(root: string, files: readonly string[]): Promise<string> {
   const digest = createHash('sha256');
-  // The two configs are listed again in case an exclude hides them.
-  for (const file of [...files, '.vibeguardrc.json', '.claude/settings.json']) {
+  for (const file of [...files, ...ROOT_CONFIGS]) {
     const content = await readFile(join(root, file)).catch(() => '');
     digest.update(`${file}\0`).update(content);
   }
@@ -153,9 +161,7 @@ export async function capture(options: CaptureOptions): Promise<Snapshot> {
   // Read from disk, not the index, so an exclude cannot hide the config.
   const configFiles = new Set([
     ...project.files.filter((file) => CONFIG_FILE.test(file)),
-    'tsconfig.json',
-    '.vibeguardrc.json',
-    '.claude/settings.json',
+    ...ROOT_CONFIGS,
   ]);
   for (const file of configFiles) {
     const content = await readFile(join(root, file), 'utf8').catch(() => undefined);

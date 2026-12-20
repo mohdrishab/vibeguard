@@ -123,6 +123,24 @@ function leaks(node: ts.CallExpression): boolean {
   );
 }
 
+/** `JSON.stringify(x).replace(/</g, '\\u003c')`, the safe way to emit JSON-LD. */
+function isEscapedJson(node: ts.Expression): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) {
+    return false;
+  }
+  const [pattern, replacement] = node.arguments;
+  const json = node.expression.expression;
+  return (
+    node.expression.name.text === 'replace' &&
+    pattern?.getText() === '/</g' &&
+    replacement !== undefined &&
+    ts.isStringLiteralLike(replacement) &&
+    replacement.text.toLowerCase() === '\\u003c' &&
+    ts.isCallExpression(json) &&
+    json.expression.getText() === 'JSON.stringify'
+  );
+}
+
 /** Missing alt text and mouse-only controls on plain HTML elements. */
 function inspectElement(
   element: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
@@ -284,7 +302,11 @@ function inspect(node: ts.Node, state: ReadonlySet<string>, report: Report): voi
         value.properties.find(
           (property) => ts.isPropertyAssignment(property) && property.name.getText() === '__html',
         );
-      if (!html || !ts.isPropertyAssignment(html) || !ts.isStringLiteralLike(html.initializer)) {
+      const safe =
+        html &&
+        ts.isPropertyAssignment(html) &&
+        (ts.isStringLiteralLike(html.initializer) || isEscapedJson(html.initializer));
+      if (!safe) {
         report('unsafe-html', node);
       }
     } else if (

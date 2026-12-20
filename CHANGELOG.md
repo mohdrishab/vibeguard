@@ -11,6 +11,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) (adhere
 - Checks for secrets exposed to the browser through a public variable prefix, and for Supabase tables without row level security.
 - React checks for effects that never clean up, images without `alt` and mouse-only click handlers.
 
+### Fixed
+
+- Files ignored by Git are no longer scanned, so generated build output is not reported.
+- JSON-LD that escapes `<` is no longer reported as unsafe HTML.
+
 ## [0.3.0] — 2026-12-20
 
 ### Added

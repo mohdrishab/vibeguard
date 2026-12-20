@@ -51,6 +51,7 @@ describe('verify', () => {
     ['a silenced warning', 'src/a.js', '/* eslint-disable */\nexport const a = missing;\n'],
     ['a skipped test', 'src/a.test.js', 'it.skip("x", () => {});\n'],
     ['loosened config', 'tsconfig.json', '{"compilerOptions":{"strict":false}}'],
+    ['hiding a file from the scan', '.gitignore', 'src/a.js\n'],
   ])('rejects %s', async (_name, file, text) => {
     expect((await verdictAfter((root) => put(root, file, text))).ok).toBe(false);
   });

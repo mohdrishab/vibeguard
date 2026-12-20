@@ -145,6 +145,12 @@ describe('ReactPerformanceAnalyzer', () => {
     expect(await kinds('<div role="button" onClick={add} onKeyDown={add} />;\n')).toEqual([]);
   });
 
+  it('accepts JSON-LD that escapes <, but not plain JSON.stringify', async () => {
+    const div = (html: string) => `<script dangerouslySetInnerHTML={{ __html: ${html} }} />;\n`;
+    expect(await kinds(div('JSON.stringify(data).replace(/</g, "\\\\u003c")'))).toEqual([]);
+    expect(await kinds(div('JSON.stringify(data)'))).toEqual(['unsafe-html']);
+  });
+
   it('flags non-literal dangerouslySetInnerHTML', async () => {
     expect(await kinds('<div dangerouslySetInnerHTML={{ __html: bio }} />;\n')).toEqual([
       'unsafe-html',

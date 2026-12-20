@@ -115,6 +115,7 @@ Shows the resolved configuration — the file's contents when `.vibeguardrc.json
 ### Behavior notes
 
 - **Implicit vs. explicit directories.** Without `[dir]`, VibeGuard walks up to the nearest ancestor with a `package.json`. With an explicit `[dir]`, that exact directory must contain a `package.json` — ancestors are never adopted.
+- **Git-ignored files are skipped**, so build output is not reported. Changing ignore rules is rejected by `verify`.
 - **Sensitive files are never indexed or read.** `.env*`, private keys (`id_rsa`, `*.pem`, `*.key`, `*.pfx`, …), `.npmrc`, cloud credential files, and `*.tfvars` are skipped and reported by name only. Their contents never reach AI providers.
 - **Errors are structured.** Failures print `[CODE] message` with codes like `NO_PROJECT`, `INVALID_PACKAGE_JSON`, `INVALID_CONFIG`, `CONFIG_EXISTS`, and exit `1`.
 

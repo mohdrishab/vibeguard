@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
 import fg from 'fast-glob';
 
 import { isSensitiveFile } from './secrets.js';
@@ -20,6 +23,9 @@ export const DEFAULT_EXCLUDES: readonly string[] = Object.freeze([
   '**/.turbo/**',
   '**/.cache/**',
   '**/.vibeguard/**',
+  '**/.cloudflare/**',
+  '**/.vercel/**',
+  '**/.wrangler/**',
 ]);
 
 export interface IndexFilesOptions {
@@ -40,8 +46,40 @@ export interface IndexResult {
 }
 
 /**
+ * Tells whether Git ignores a path, which is how generated output is usually
+ * marked. Tracked files are never ignored. Without Git or outside a
+ * repository, nothing is.
+ */
+async function gitIgnored(root: string): Promise<(file: string) => boolean> {
+  let listed: string;
+  try {
+    ({ stdout: listed } = await promisify(execFile)(
+      'git',
+      // fsmonitor is off so a scanned repository's config cannot run a command.
+      [
+        '-c',
+        'core.fsmonitor=false',
+        'ls-files',
+        '-z',
+        '-o',
+        '-i',
+        '--exclude-standard',
+        '--directory',
+      ],
+      { cwd: root, maxBuffer: 64 * 1024 * 1024 },
+    ));
+  } catch {
+    return () => false;
+  }
+  const entries = listed.split('\0').filter(Boolean);
+  const files = new Set(entries.filter((entry) => !entry.endsWith('/')));
+  const folders = entries.filter((entry) => entry.endsWith('/'));
+  return (file) => files.has(file) || folders.some((folder) => file.startsWith(folder));
+}
+
+/**
  * Builds the project file index: every file in scan scope, respecting
- * default excludes, user excludes, and the sensitive-file policy.
+ * default excludes, user excludes, `.gitignore`, and the sensitive-file policy.
  * Symbolic links are never followed, so symlink loops cannot hang a scan.
  */
 export async function indexFiles(options: IndexFilesOptions): Promise<IndexResult> {
@@ -58,12 +96,13 @@ export async function indexFiles(options: IndexFilesOptions): Promise<IndexResul
     ignore: [...DEFAULT_EXCLUDES, ...extraExcludes],
   });
 
+  const ignored = await gitIgnored(root);
   const kept: string[] = [];
   const skipped: string[] = [];
   for (const entry of found) {
     if (isSensitiveFile(entry)) {
       skipped.push(entry);
-    } else {
+    } else if (!ignored(entry)) {
       kept.push(toPosix(entry));
     }
   }
