@@ -95,6 +95,13 @@ describe('runScan', () => {
           issues: 0,
         },
         {
+          id: 'app-safety',
+          name: 'App Safety Analyzer',
+          applicable: true,
+          status: 'passed',
+          issues: 0,
+        },
+        {
           id: 'bundle-analyzer',
           name: 'Bundle Analyzer',
           applicable: true,
@@ -103,7 +110,7 @@ describe('runScan', () => {
         },
         {
           id: 'react-performance',
-          name: 'React Performance Analyzer',
+          name: 'React Analyzer',
           applicable: true,
           status: 'passed',
           issues: 0,
@@ -148,7 +155,7 @@ describe('runScan', () => {
 
     const result = await runScan(io, { root, json: true });
 
-    expect(result.analyzersRun).toHaveLength(7);
+    expect(result.analyzersRun).toHaveLength(8);
     for (const summary of result.analyzersRun) {
       expect(summary.applicable).toBe(false);
       expect(summary.status).toBe('skipped');

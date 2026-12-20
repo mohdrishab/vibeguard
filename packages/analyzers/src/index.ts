@@ -12,5 +12,6 @@ export { BlockingOperationsAnalyzer } from './performance/blocking-operations-an
 export { AnalyzerRegistry } from './registry.js';
 export { sortIssues } from './issues.js';
 export { deduplicateIssues } from './unified-issues.js';
+export { AppSafetyAnalyzer } from './security/app-safety.js';
 export { computeFixes } from './eslint/fix.js';
 export type { FileFix } from './eslint/fix.js';

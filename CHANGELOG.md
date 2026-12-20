@@ -4,6 +4,13 @@ All notable changes to VibeGuard are documented here.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) (adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)).
 
+## [Unreleased]
+
+### Added
+
+- Checks for secrets exposed to the browser through a public variable prefix, and for Supabase tables without row level security.
+- React checks for effects that never clean up, images without `alt` and mouse-only click handlers.
+
 ## [0.3.0] — 2026-12-20
 
 ### Added

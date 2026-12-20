@@ -124,6 +124,27 @@ describe('ReactPerformanceAnalyzer', () => {
     expect(await kinds('const reducer = (state) => { state.count = 5; };\n')).toEqual([]);
   });
 
+  it('flags an effect that subscribes without cleaning up', async () => {
+    const effect = (body: string) => `useEffect(() => { ${body} }, []);\n`;
+    expect(await kinds(effect("window.addEventListener('resize', f);"))).toEqual([
+      'effect-without-cleanup',
+    ]);
+    expect(await kinds(effect('setInterval(f, 10);'))).toEqual(['effect-without-cleanup']);
+    expect(
+      await kinds(effect('const t = setInterval(f, 10); return () => clearInterval(t);')),
+    ).toEqual([]);
+    expect(await kinds(effect("el.addEventListener('load', f, { once: true });"))).toEqual([]);
+    expect(await kinds('useEffect(() => store.subscribe(f), []);\n')).toEqual([]);
+  });
+
+  it('flags images without alt and mouse-only controls', async () => {
+    expect(await kinds('<img src="a.png" />;\n')).toEqual(['img-without-alt']);
+    expect(await kinds('<div onClick={add}>x</div>;\n')).toEqual(['click-without-keyboard']);
+    expect(await kinds('<img src="a.png" alt="" />;\n')).toEqual([]);
+    expect(await kinds('<button onClick={add}>x</button>;\n')).toEqual([]);
+    expect(await kinds('<div role="button" onClick={add} onKeyDown={add} />;\n')).toEqual([]);
+  });
+
   it('flags non-literal dangerouslySetInnerHTML', async () => {
     expect(await kinds('<div dangerouslySetInnerHTML={{ __html: bio }} />;\n')).toEqual([
       'unsafe-html',

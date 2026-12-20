@@ -23,6 +23,7 @@ const ENGINE_STAGES: Readonly<Record<string, ScanStageId>> = Object.freeze({
   tsc: 'analysis',
   'secret-scanner': 'security',
   'dependency-audit': 'security',
+  'app-safety': 'security',
   'bundle-analyzer': 'quality',
   'react-performance': 'quality',
   'blocking-operations': 'quality',

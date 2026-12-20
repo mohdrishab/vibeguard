@@ -1,3 +1,4 @@
+import { AppSafetyAnalyzer } from './security/app-safety.js';
 import { BlockingOperationsAnalyzer } from './performance/blocking-operations-analyzer.js';
 import { BundleAnalyzer } from './performance/bundle-analyzer.js';
 import { DependencyAudit } from './security/dependency-audit.js';
@@ -22,6 +23,7 @@ export function createDefaultRegistry(): AnalyzerRegistry {
   registry.register(new TsCompilerAnalyzer());
   registry.register(new SecretScanner());
   registry.register(new DependencyAudit());
+  registry.register(new AppSafetyAnalyzer());
   registry.register(new BundleAnalyzer());
   registry.register(new ReactPerformanceAnalyzer());
   registry.register(new BlockingOperationsAnalyzer());

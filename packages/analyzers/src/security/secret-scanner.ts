@@ -83,7 +83,7 @@ const SECRET_PATTERNS: readonly SecretPattern[] = Object.freeze([
 ]);
 
 /** Paths that normally hold made-up credentials. */
-const TEST_PATH =
+export const TEST_PATH =
   /(^|\/)(__tests__|__fixtures__|__mocks__|fixtures|testdata)\/|\.(test|spec)\.[cm]?[jt]sx?$/u;
 
 function redactSecrets(line: string): string {
