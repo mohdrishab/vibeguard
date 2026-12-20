@@ -1,0 +1,7 @@
+{
+  "name": "broken-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Intentionally broken demo project for VibeGuard",
+  "type": "module"
+}
