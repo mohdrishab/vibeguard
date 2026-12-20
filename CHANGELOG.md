@@ -4,6 +4,26 @@ All notable changes to VibeGuard are documented here.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) (adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)).
 
+## [0.3.0] — 2026-12-20
+
+### Added
+
+- `verify`: records a baseline, then rejects changes that add findings, break `typecheck`, `build` or `test`, silence warnings, remove or skip tests, or change check configuration.
+- `hook install`: runs that verification automatically in Claude Code.
+- `fix`: ESLint safe auto-fixes, verified and undone on failure.
+- `watch`, HTML, Markdown and JSON reports, a 0-100 health score, scan history, AI fix prompts and optional `--explain`.
+- React hooks rules through `eslint-plugin-react-hooks`.
+
+### Changed
+
+- React checks read the syntax tree instead of matching text, and add a raw HTML injection check. The empty `useEffect` dependency check was removed.
+- Secret matches in test and fixture files are rated low.
+- `==` is now reported.
+
+### Fixed
+
+- `.jsx` files are now linted.
+
 ## [0.2.4] — 2026-12-03
 
 ### Fixed
