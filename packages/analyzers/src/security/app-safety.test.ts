@@ -52,4 +52,47 @@ describe('AppSafetyAnalyzer', () => {
 
     expect(issues.map((issue) => issue.title)).toEqual(['Table "users" has no row level security']);
   });
+
+  it('reports policies that let anyone write, but not public reads', async () => {
+    const issues = await scan({
+      'supabase/migrations/001.sql': [
+        'create policy a on posts for select using (true);',
+        'create policy "b" on public.posts for update using (true);',
+        'create policy c on leads for insert with check (true);',
+        'create policy d on jobs for all to service_role using (true);',
+        'create policy e on notes for delete using (auth.uid() = owner);',
+        'create policy f on tmp for delete using (true);',
+        'drop policy f on tmp;',
+      ].join('\n'),
+    });
+
+    expect(issues.map((issue) => [issue.location.startLine, issue.severity])).toEqual([
+      [2, 'high'],
+      [3, 'medium'],
+    ]);
+  });
+
+  it('flags a webhook that checks nothing', async () => {
+    const handler = (check: string) =>
+      `export async function POST(req) {\n  ${check}\n  return req.json();\n}\n`;
+    const issues = await scan({
+      'app/api/webhook/route.js': handler(''),
+      'app/api/stripe-webhook/route.js': handler('stripe.webhooks.constructEvent(1, 2, 3);'),
+      'src/webhook-settings.js': handler(''),
+    });
+
+    expect(issues.map((issue) => issue.location.file)).toEqual(['app/api/webhook/route.js']);
+  });
+
+  it('flags redirects to an unchecked request value only', async () => {
+    const issues = await scan({
+      'a.js': 'const { next } = await searchParams;\nif (next) redirect(next);\n',
+      'b.js': "location.href = searchParams.get('to') ?? '/';\n",
+      'c.js':
+        "const next = searchParams.get('next');\nif (next?.startsWith('/')) redirect(next);\n",
+      'd.js': 'const id = searchParams.get("id");\nredirect("/users/" + id);\n',
+    });
+
+    expect(issues.map((issue) => issue.location.file)).toEqual(['a.js', 'b.js']);
+  });
 });

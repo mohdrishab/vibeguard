@@ -126,7 +126,7 @@ Shows the resolved configuration — the file's contents when `.vibeguardrc.json
 - **Secrets** — pattern checks for common tokens and credentials in indexed JavaScript/TypeScript source. Matches are marked `suspected`; all matched values on each evidence line are redacted.
 - **Dependencies** — npm or pnpm audit when dependencies are present and the matching lockfile is indexed. Audit findings may require registry/network access; failed checks are reported as failed, not as zero vulnerabilities.
 - **React checks** — syntax-tree checks for missing list keys, mutation of `useState` values, effects that never clean up, raw HTML injection, images without `alt`, mouse-only click handlers and inline function props. Marked `suspected`.
-- **App safety** — secrets given a browser-visible name such as `NEXT_PUBLIC_…SERVICE_ROLE…`, and Supabase tables in `supabase/**/*.sql` without row level security. Marked `suspected`; `.env` files are still never read.
+- **App safety** — secrets given a browser-visible name such as `NEXT_PUBLIC_…SERVICE_ROLE…`, and Supabase tables in `supabase/**/*.sql` without row level security, policies that let anyone write, webhooks that never check the sender and redirects taken straight from the query string. Marked `suspected`; `.env` files are still never read.
 - **Node heuristics** — regex-based checks for blocking operations. Marked `suspected`; not runtime measurements.
 - **Health score** — 0 to 100. Each rule counts once at its worst severity, and repeats add progressively less. Secret matches in test and fixture files are rated low.
 - **Bundle heuristics** — selected large-dependency and asset-import hints, also marked `suspected`.

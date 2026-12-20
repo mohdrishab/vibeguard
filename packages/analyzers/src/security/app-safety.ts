@@ -1,10 +1,12 @@
 /**
  * Mistakes that are common in quickly assembled web apps: server secrets
- * given a browser-visible name, and Supabase tables left open because row
- * level security was never enabled. `.env` files are never read, so only
- * names used in source and tables declared in SQL are checked.
+ * given a browser-visible name, Supabase tables or policies that let anyone
+ * write, webhooks that trust whoever calls them and redirects to wherever the
+ * query string says. `.env` files are never read.
  */
-import type { Issue, ProjectInfo } from '@closed-door/core';
+import ts from 'typescript';
+
+import type { Issue, ProjectInfo, Severity } from '@closed-door/core';
 
 import type { Analyzer, AnalyzerContext } from '../analyzer.js';
 import { buildIssue, lintableFiles, makeEvidence, readProjectSource } from '../issues.js';
@@ -32,6 +34,23 @@ const TABLE_STATEMENT = new RegExp(
   'giu',
 );
 
+const POLICY_STATEMENT = new RegExp(
+  [
+    String.raw`create\s+policy\s+("[^"]+"|\w+)\s+on\s+${NAME}([^;]*)`,
+    String.raw`drop\s+policy\s+(?:if\s+exists\s+)?("[^"]+"|\w+)\s+on\s+${NAME}`,
+  ].join('|'),
+  'giu',
+);
+
+/** Server route handlers, the only places a webhook is received. */
+const WEBHOOK_ROUTE = /(^|\/)(?:app|pages|api|functions)\/.*webhooks?/iu;
+/** Any sign the caller is checked: a signature library or a shared secret. */
+const CALLER_CHECK =
+  /constructEvent|verify|signature|hmac|timingSafeEqual|svix|authorization|secret/iu;
+
+/** Where a value the visitor controls comes from. */
+const FROM_REQUEST = /searchParams|\.query\b/u;
+
 /** `public.Users` and `"users"` name the same thing; other schemas are not exposed. */
 function publicTable(raw: string): string | undefined {
   const parts = raw.replaceAll('"', '').toLowerCase().split('.');
@@ -43,6 +62,97 @@ const withoutComments = (sql: string): string =>
   sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\//gu, (comment) => comment.replace(/[^\n]/gu, ' '));
 
 const lineAt = (text: string, index: number): number => text.slice(0, index).split('\n').length;
+
+/** The finding fields that differ between these checks. */
+function finding(
+  rule: string,
+  severity: Severity,
+  file: string,
+  line: number,
+  text: { title: string; description: string; recommendation: string },
+): Issue {
+  return buildIssue({
+    ...text,
+    category: 'security',
+    severity,
+    confidence: 'suspected',
+    file,
+    startLine: line,
+    endLine: line,
+    fixability: 'manual-only',
+    source: ID,
+    evidence: makeEvidence(rule, undefined, { kind: rule }),
+  });
+}
+
+/**
+ * Redirect calls whose target is a request value used as is. A value that the
+ * file tests with `startsWith` or `includes` is taken to be validated.
+ */
+function openRedirects(file: string, content: string): number[] {
+  const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
+  const tainted = new Set<string>();
+  const lines: number[] = [];
+
+  const isTainted = (node: ts.Expression): boolean => {
+    if (ts.isIdentifier(node)) {
+      return tainted.has(node.text);
+    }
+    if (ts.isAsExpression(node) || ts.isNonNullExpression(node)) {
+      return isTainted(node.expression);
+    }
+    if (ts.isBinaryExpression(node)) {
+      return isTainted(node.left);
+    }
+    // `new URL(next, base)` still leaves the site when `next` is absolute.
+    if (ts.isNewExpression(node)) {
+      const first = node.arguments?.[0];
+      return first !== undefined && isTainted(first);
+    }
+    return ts.isCallExpression(node) && /searchParams\.get$/u.test(node.expression.getText());
+  };
+
+  const validated = (name: string): boolean =>
+    new RegExp(String.raw`\b${name}\??\.startsWith\(|\.(?:includes|has)\(\s*${name}\b`, 'u').test(
+      content,
+    );
+
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+      if (FROM_REQUEST.test(node.initializer.getText())) {
+        const names = ts.isIdentifier(node.name)
+          ? [node.name]
+          : node.name.elements.flatMap((element) =>
+              ts.isBindingElement(element) && ts.isIdentifier(element.name) ? [element.name] : [],
+            );
+        for (const name of names) {
+          if (!validated(name.text)) {
+            tainted.add(name.text);
+          }
+        }
+      }
+    }
+    let target: ts.Expression | undefined;
+    if (
+      ts.isCallExpression(node) &&
+      /(^|\.)redirect$|(^|\.)location\.(?:assign|replace)$/u.test(node.expression.getText())
+    ) {
+      target = node.arguments[0];
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      /(^|\.)location(?:\.href)?$/u.test(node.left.getText())
+    ) {
+      target = node.right;
+    }
+    if (target !== undefined && isTainted(target)) {
+      lines.push(source.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return lines;
+}
 
 export class AppSafetyAnalyzer implements Analyzer {
   public readonly id = ID;
@@ -61,7 +171,88 @@ export class AppSafetyAnalyzer implements Analyzer {
     return [
       ...(await this.publicSecrets(project, context)),
       ...(await this.openTables(project, context)),
+      ...(await this.openPolicies(project, context)),
+      ...(await this.requestHandling(project, context)),
     ];
+  }
+
+  private async openPolicies(project: ProjectInfo, context?: AnalyzerContext): Promise<Issue[]> {
+    const policies = new Map<string, { file: string; line: number; table: string; all: boolean }>();
+    for (const file of project.files.filter((entry) => SUPABASE_SQL.test(entry)).sort()) {
+      const sql = withoutComments(
+        (await readProjectSource(project.root, file, context?.files)) ?? '',
+      );
+      for (const match of sql.matchAll(POLICY_STATEMENT)) {
+        const [, created, createdOn, body = '', dropped, droppedOn] = match;
+        const table = publicTable(createdOn ?? droppedOn ?? '');
+        if (table === undefined) {
+          continue;
+        }
+        const key = `${table}.${created ?? dropped ?? ''}`;
+        // Reading everything is often intended; writing everything rarely is.
+        const command = /\bfor\s+(\w+)/iu.exec(body)?.[1]?.toLowerCase() ?? 'all';
+        const open =
+          created !== undefined &&
+          command !== 'select' &&
+          /\b(?:using|with\s+check)\s*\(\s*true\s*\)/iu.test(body) &&
+          !/\bto\s+service_role\b/iu.test(body);
+        if (open) {
+          policies.set(key, {
+            file,
+            line: lineAt(sql, match.index),
+            table,
+            all: command !== 'insert',
+          });
+        } else {
+          policies.delete(key);
+        }
+      }
+    }
+    return [...policies.values()].map((policy) =>
+      // Open inserts are sometimes a public form, so they rank lower.
+      finding('permissive-policy', policy.all ? 'high' : 'medium', policy.file, policy.line, {
+        title: `Policy on "${policy.table}" lets anyone write`,
+        description:
+          'The policy condition is simply true, so it restricts nothing about who may change rows.',
+        recommendation: 'Limit it to the row owner, for example "using (auth.uid() = user_id)".',
+      }),
+    );
+  }
+
+  private async requestHandling(project: ProjectInfo, context?: AnalyzerContext): Promise<Issue[]> {
+    const issues: Issue[] = [];
+    for (const file of lintableFiles(project.files)) {
+      if (TEST_PATH.test(file)) {
+        continue;
+      }
+      const content = (await readProjectSource(project.root, file, context?.files)) ?? '';
+      const body = /\.(?:json|text|formData|arrayBuffer)\(\)|req\.body/u.exec(content);
+      if (WEBHOOK_ROUTE.test(file) && body !== null && !CALLER_CHECK.test(content)) {
+        issues.push(
+          finding('unverified-webhook', 'high', file, lineAt(content, body.index), {
+            title: 'Webhook does not verify who sent it',
+            description:
+              'The handler acts on the request body without checking a signature or secret, so anyone who finds the address can fake events.',
+            recommendation:
+              'Verify the provider signature over the raw body before doing anything with it.',
+          }),
+        );
+      }
+      if (FROM_REQUEST.test(content)) {
+        for (const line of openRedirects(file, content)) {
+          issues.push(
+            finding('open-redirect', 'high', file, line, {
+              title: 'Redirect target comes from the request',
+              description:
+                'A link to this site can send visitors to any address, which helps phishing.',
+              recommendation:
+                'Allow only known paths, for example those starting with a single "/".',
+            }),
+          );
+        }
+      }
+    }
+    return issues;
   }
 
   private async publicSecrets(project: ProjectInfo, context?: AnalyzerContext): Promise<Issue[]> {

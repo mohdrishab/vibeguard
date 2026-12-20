@@ -240,4 +240,25 @@ describe('SecretScanner', () => {
 
     expect(issues.map((issue) => issue.severity)).toEqual(['low']);
   });
+
+  it('reports a live Stripe key and redacts it', async () => {
+    // Assembled here so that no key-shaped text is committed.
+    const key = ['sk', 'live', 'a1B2c3D4e5F6g7H8i9J0'].join('_');
+    const root = await fixtureProject({ 'src/pay.ts': `export const K = '${key}';\n` });
+    const issues = await new SecretScanner().analyze({
+      root,
+      name: 'test',
+      languages: ['typescript'],
+      frameworks: [],
+      packageManager: 'npm',
+      dependencies: [],
+      scripts: {},
+      files: ['src/pay.ts'],
+      entryPoints: [],
+      configFiles: [],
+    });
+
+    expect(issues.map((issue) => issue.title)).toEqual(['Hardcoded stripe-live-key']);
+    expect(issues[0]?.evidence[0]?.snippet).not.toContain(key);
+  });
 });

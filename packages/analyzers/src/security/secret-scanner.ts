@@ -45,6 +45,15 @@ const SECRET_PATTERNS: readonly SecretPattern[] = Object.freeze([
       'Rotate the exposed OpenAI API key; store it in an environment variable or secrets manager.',
   },
   {
+    kind: 'stripe-live-key',
+    regex: /(?:sk|rk)_live_[A-Za-z0-9]{16,}/g,
+    redactGroup: 0,
+    severity: 'critical',
+    category: 'security',
+    recommendation:
+      'Roll the key in the Stripe dashboard and read the new one from a server-only environment variable.',
+  },
+  {
     kind: 'generic-api-key',
     regex: /(api[_-]?key|apikey)\s*[:=]\s*['"]?([A-Za-z0-9_-]{16,})['"]?/gi,
     redactGroup: 2,
