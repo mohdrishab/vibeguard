@@ -1,5 +1,6 @@
 import eslintJs from '@eslint/js';
-import type { Linter } from 'eslint';
+import type { ESLint, Linter } from 'eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -50,14 +51,28 @@ const ENGINE_GLOBALS: Readonly<Record<string, boolean>> = Object.freeze({
  * that ship no ESLint setup at all (`overrideConfigFile: true` in the
  * analyzer enforces that).
  */
-export function buildOverrideConfig(tsEnabled: boolean): Linter.Config[] {
+export function buildOverrideConfig(tsEnabled: boolean, reactEnabled = false): Linter.Config[] {
   const configs: Linter.Config[] = [
     { ignores: [...ENGINE_IGNORES] },
     { languageOptions: { sourceType: 'module', globals: { ...ENGINE_GLOBALS } } },
+    // ESLint only lints .js/.mjs/.cjs unless a config names other
+    // extensions, so .jsx must be listed here or it is silently skipped.
+    {
+      files: ['**/*.{js,mjs,cjs,jsx}'],
+      languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+    },
     eslintJs.configs.recommended as Linter.Config,
+    { rules: { eqeqeq: 'warn' } },
   ];
   if (tsEnabled) {
     configs.push(...(tseslint.configs.recommended as Linter.Config[]));
+  }
+  if (reactEnabled) {
+    configs.push({
+      files: ['**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}'],
+      plugins: { 'react-hooks': reactHooks as unknown as ESLint.Plugin },
+      rules: reactHooks.configs.flat.recommended.rules as Linter.RulesRecord,
+    });
   }
   configs.push({
     files: ['**/*.cjs'],

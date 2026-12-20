@@ -82,6 +82,10 @@ const SECRET_PATTERNS: readonly SecretPattern[] = Object.freeze([
   },
 ]);
 
+/** Paths that normally hold made-up credentials. */
+const TEST_PATH =
+  /(^|\/)(__tests__|__fixtures__|__mocks__|fixtures|testdata)\/|\.(test|spec)\.[cm]?[jt]sx?$/u;
+
 function redactSecrets(line: string): string {
   let redacted = line;
   for (const pattern of SECRET_PATTERNS) {
@@ -135,6 +139,7 @@ export class SecretScanner implements Analyzer {
       return [];
     }
 
+    const isTestFile = TEST_PATH.test(file);
     const issues: Issue[] = [];
     const lines = content.split(/\r?\n/u);
 
@@ -155,12 +160,14 @@ export class SecretScanner implements Analyzer {
           issues.push(
             buildIssue({
               category: pattern.category,
-              severity: pattern.severity,
+              // Still reported, but a probable fake must not sink the score.
+              severity: isTestFile ? 'low' : pattern.severity,
               confidence: 'suspected',
               title: `Hardcoded ${pattern.kind}`,
               description:
                 `A ${pattern.kind} pattern matched source code at ${file}:${startLine}. ` +
-                'Verify the match; if it is a real credential, rotate it and remove it from source control.',
+                'Verify the match; if it is a real credential, rotate it and remove it from source control.' +
+                (isTestFile ? ' Rated low because this is a test or fixture file.' : ''),
               file,
               startLine,
               endLine: startLine,

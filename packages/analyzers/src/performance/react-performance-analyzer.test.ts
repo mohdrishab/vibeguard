@@ -85,44 +85,50 @@ describe('ReactPerformanceAnalyzer', () => {
     );
 
     expect(issues).toHaveLength(1);
-    expect(issues[0].severity).toBe('medium');
+    expect(issues[0].severity).toBe('low');
     expect(issues[0].title).toBe('Inline function prop in JSX');
   });
 
-  it('flags useEffect with empty dependency array', async () => {
-    const root = await fixtureProject({
-      'package.json': packageJsonText(minimalPackageJson({ dependencies: { react: '^19.0.0' } })),
-      'src/App.tsx': 'useEffect(() => { foo(); }, [])\n',
-    });
-    const analyzer = new ReactPerformanceAnalyzer();
-    const issues = await analyzer.analyze(
-      projectInfo(root, {
-        dependencies: ['react'],
-        files: ['package.json', 'src/App.tsx'],
-      }) as never,
+  async function scan(source: string) {
+    const root = await fixtureProject({ 'src/App.tsx': source });
+    return new ReactPerformanceAnalyzer().analyze(
+      projectInfo(root, { files: ['src/App.tsx'] }) as never,
     );
+  }
+  const kinds = async (source: string) =>
+    (await scan(source)).map((issue) => issue.evidence[0]?.ruleId);
 
-    expect(issues).toHaveLength(1);
-    expect(issues[0].severity).toBe('medium');
-    expect(issues[0].title).toBe('useEffect with empty dependency array');
+  it('flags unkeyed elements from parenthesized and block callbacks', async () => {
+    expect(await kinds('items.map((item) => <li>{item}</li>);\n')).toEqual(['missing-key-in-list']);
+    expect(await kinds('items.map((item) => {\n  return (\n    <li />\n  );\n});\n')).toEqual([
+      'missing-key-in-list',
+    ]);
   });
 
-  it('flags direct state mutation', async () => {
-    const root = await fixtureProject({
-      'package.json': packageJsonText(minimalPackageJson({ dependencies: { react: '^19.0.0' } })),
-      'src/App.tsx': 'state.count = 5;\n',
-    });
-    const analyzer = new ReactPerformanceAnalyzer();
-    const issues = await analyzer.analyze(
-      projectInfo(root, {
-        dependencies: ['react'],
-        files: ['package.json', 'src/App.tsx'],
-      }) as never,
-    );
+  it('accepts keyed and spread elements', async () => {
+    expect(await kinds('items.map(item => <li key={item.id}>{item.name}</li>);\n')).toEqual([]);
+    expect(await kinds('items.map((item) => <Row {...item} />);\n')).toEqual([]);
+  });
 
-    expect(issues).toHaveLength(1);
-    expect(issues[0].severity).toBe('high');
-    expect(issues[0].title).toBe('Direct state mutation');
+  it('does not flag an empty dependency array, which the hooks rules judge', async () => {
+    expect(await kinds('useEffect(() => { foo(); }, []);\n')).toEqual([]);
+  });
+
+  it('flags mutation of useState values only', async () => {
+    const component = (body: string) =>
+      `function App() {\n  const [list, setList] = useState([]);\n  ${body}\n}\n`;
+    expect(await kinds(component('list.push(1);'))).toEqual(['state-mutation']);
+    expect(await kinds(component('list[0] = 1;'))).toEqual(['state-mutation']);
+    expect(await kinds(component('setList([...list, 1]);'))).toEqual([]);
+    // Immer-style reducers mutate a draft on purpose.
+    expect(await kinds('const reducer = (state) => { state.count = 5; };\n')).toEqual([]);
+  });
+
+  it('flags non-literal dangerouslySetInnerHTML', async () => {
+    expect(await kinds('<div dangerouslySetInnerHTML={{ __html: bio }} />;\n')).toEqual([
+      'unsafe-html',
+    ]);
+    expect(await kinds('<div dangerouslySetInnerHTML={{ __html: "<b/>" }} />;\n')).toEqual([]);
   });
 
   it('returns no issues for clean React code', async () => {

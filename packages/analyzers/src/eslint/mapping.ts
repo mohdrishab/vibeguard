@@ -335,7 +335,16 @@ const RULE_META: Readonly<Record<string, RuleMeta>> = Object.freeze({
 
 export function ruleMeta(ruleId: string): RuleMeta {
   const meta = RULE_META[ruleId];
-  return meta ?? { ...DEFAULT_META, recommendation: undefined };
+  if (meta !== undefined) {
+    return meta;
+  }
+  if (ruleId.startsWith('react-hooks/')) {
+    return {
+      severity: ruleId === 'react-hooks/rules-of-hooks' ? 'high' : 'medium',
+      category: 'bug',
+    };
+  }
+  return { ...DEFAULT_META, recommendation: undefined };
 }
 
 /**
@@ -357,6 +366,10 @@ export function ruleDocUrl(ruleId: string): string {
   if (ruleId.startsWith('@typescript-eslint/')) {
     const name = ruleId.slice('@typescript-eslint/'.length);
     return `https://typescript-eslint.io/rules/${name}/`;
+  }
+  if (ruleId.startsWith('react-hooks/')) {
+    const name = ruleId.slice('react-hooks/'.length);
+    return `https://react.dev/reference/eslint-plugin-react-hooks/lints/${name}`;
   }
   return `https://eslint.org/docs/latest/rules/${ruleId}`;
 }

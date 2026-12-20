@@ -23,6 +23,7 @@ const external = [
   'chalk',
   'commander',
   'eslint',
+  'eslint-plugin-react-hooks',
   'fast-glob',
   'globals',
   'ora',

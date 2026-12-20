@@ -141,4 +141,32 @@ describe('EslintAnalyzer', () => {
     );
     expect(artifacts).toEqual([]);
   });
+
+  it('lints .jsx files and applies the hooks rules in React projects', async () => {
+    const created = await createTestProject({
+      'package.json': JSON.stringify({
+        name: 'r',
+        version: '1.0.0',
+        dependencies: { react: '19' },
+      }),
+      'src/App.jsx': [
+        "import { useState } from 'react';",
+        'export function App({ on }) {',
+        '  if (on) {',
+        '    useState(0);',
+        '  }',
+        '  return <p>{missing}</p>;',
+        '}',
+        '',
+      ].join('\n'),
+    });
+    disposables.push(created.dispose);
+    const { project } = await analyzeProjectDetailed(created.root, {});
+
+    const rules = (await new EslintAnalyzer().analyze(project)).map(
+      (issue) => issue.evidence[0]?.ruleId,
+    );
+
+    expect(rules.sort()).toEqual(['no-undef', 'react-hooks/rules-of-hooks']);
+  });
 });

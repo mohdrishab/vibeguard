@@ -50,7 +50,10 @@ export class EslintAnalyzer implements Analyzer {
     const eslint = new ESLint({
       cwd: project.root,
       overrideConfigFile: true,
-      overrideConfig: buildOverrideConfig(project.files.some(isTypeScriptFile)),
+      overrideConfig: buildOverrideConfig(
+        project.files.some(isTypeScriptFile),
+        project.frameworks.includes('React'),
+      ),
     });
 
     const lintResults = await eslint.lintFiles([...files]);

@@ -220,4 +220,24 @@ describe('SecretScanner', () => {
 
     expect(applicability.kind).toBe('not-applicable');
   });
+
+  it('rates a match in a test file as low', async () => {
+    const root = await fixtureProject({
+      'src/auth.test.ts': "export const KEY = 'AKIAIOSFODNN7EXAMPLE';\n",
+    });
+    const issues = await new SecretScanner().analyze({
+      root,
+      name: 'test',
+      languages: ['typescript'],
+      frameworks: [],
+      packageManager: 'npm',
+      dependencies: [],
+      scripts: {},
+      files: ['src/auth.test.ts'],
+      entryPoints: [],
+      configFiles: [],
+    });
+
+    expect(issues.map((issue) => issue.severity)).toEqual(['low']);
+  });
 });
