@@ -1,0 +1,34 @@
+name: VibeGuard scan
+description: Scan a JavaScript or TypeScript project with VibeGuard and fail when the health score is below a minimum.
+inputs:
+  path:
+    description: Project directory to scan, relative to the repository root.
+    required: false
+    default: '.'
+  min-score:
+    description: Fail the job when the health score (0-100) is lower than this.
+    required: false
+    default: '0'
+runs:
+  using: composite
+  steps:
+    - name: Install VibeGuard
+      shell: bash
+      run: npm install -g @closed-door/cli
+    - name: Scan project
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        MIN_SCORE: ${{ inputs.min-score }}
+      run: |
+        vibeguard scan "$SCAN_PATH" --json > vibeguard-result.json || true
+        node -e '
+          const fs = require("node:fs");
+          const result = JSON.parse(fs.readFileSync("vibeguard-result.json", "utf8"));
+          const min = Number(process.env.MIN_SCORE);
+          const score = result.healthScore;
+        if (typeof score !== "number") { console.error("VibeGuard: the installed version reports no health score, so the gate cannot be checked."); process.exit(1); }
+          console.log(`VibeGuard health score: ${score}/100 (${result.findings.length} findings)`);
+          if (!result.ok) { console.error("VibeGuard: one or more analyzers failed."); process.exit(1); }
+          if (score < min) { console.error(`VibeGuard: score ${score} is below ${min}.`); process.exit(1); }
+        '
