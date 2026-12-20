@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { parsePackageJson } from '../packagejson.js';
@@ -49,7 +51,7 @@ describe('findProjectRoot', () => {
       'package.json': packageJsonText(minimalPackageJson()),
       'app/src/index.ts': 'export {};\n',
     });
-    expect(await findProjectRoot(`${root}\\app\\src`)).toBe(root);
+    expect(await findProjectRoot(path.join(root, 'app', 'src'))).toBe(root);
   });
 
   it('skips directories without package.json instead of adopting them', async () => {
@@ -57,7 +59,11 @@ describe('findProjectRoot', () => {
     // Hermetic on dev machines where an ancestor of the tmpdir may itself
     // contain a package.json: the invariant under test is that a
     // manifest-less directory is never returned as a project root.
-    const found = await findProjectRoot(tempRoot);
+    // With no manifest above it (as on CI) the lookup throws instead.
+    const found = await findProjectRoot(tempRoot).catch((error: unknown) => {
+      expect(error).toMatchObject({ code: 'NO_PROJECT' });
+      return undefined;
+    });
     expect(found).not.toBe(tempRoot);
   });
 });
